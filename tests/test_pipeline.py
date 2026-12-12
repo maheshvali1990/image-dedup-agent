@@ -1,8 +1,9 @@
 import os
+import sqlite3
 from PIL import Image, ImageDraw
 
 from helpers import build, names
-from dedup import actions, core, grouping, scanner
+from dedup import actions, core, grouping, scanner, vision
 
 
 def test_keeper_resolution_wins_then_sharpness(tmp_path):
@@ -57,6 +58,56 @@ def test_tied_keepers_are_resolved_only_at_resolution_and_sharpness():
     }
 
     assert {file["path"] for file in grouping.tied_keepers(group)} == {"a.png", "b.png"}
+
+
+def test_llm_confirmed_group_includes_sharpness(tmp_path):
+    sharp = tmp_path / "sharp.png"
+    blurry = tmp_path / "blurry.png"
+
+    sharp_image = Image.new("RGB", (300, 200), "white")
+    draw = ImageDraw.Draw(sharp_image)
+    for x in range(0, 300, 10):
+        draw.line((x, 0, x, 200), fill="black", width=2)
+    sharp_image.save(sharp)
+    Image.new("RGB", (300, 200), "gray").save(blurry)
+
+    con = sqlite3.connect(":memory:")
+    con.execute(
+        "CREATE TABLE images (path TEXT, size INT, mtime REAL, sha256 TEXT, "
+        "phash TEXT, dhash TEXT, width INT, height INT, error TEXT)"
+    )
+    for path in (sharp, blurry):
+        stat = path.stat()
+        con.execute(
+            "INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (str(path), stat.st_size, stat.st_mtime, None, None, None, 300, 200, None),
+        )
+
+    groups = vision.verified_groups(
+        [{"a": str(sharp), "b": str(blurry), "same": True, "distance": 8}],
+        con,
+    )
+
+    assert all(file["sharpness"] > 0 for file in groups[0]["files"])
+    assert grouping.choose_keeper(groups[0])["path"] == str(sharp)
+    con.close()
+
+
+def test_sharpness_cache_uses_file_metadata(tmp_path):
+    path = tmp_path / "image.png"
+    Image.new("RGB", (100, 100), "gray").save(path)
+    gray = path.stat()
+    gray_score = grouping.image_sharpness(str(path), gray.st_size, gray.st_mtime)
+
+    sharp = Image.new("RGB", (100, 100), "white")
+    draw = ImageDraw.Draw(sharp)
+    for x in range(0, 100, 10):
+        draw.line((x, 0, x, 100), fill="black", width=2)
+    sharp.save(path)
+    changed = path.stat()
+    changed_score = grouping.image_sharpness(str(path), changed.st_size, changed.st_mtime)
+
+    assert changed_score > gray_score
 
 
 def test_report_and_move_override_the_same_keeper(tmp_path):

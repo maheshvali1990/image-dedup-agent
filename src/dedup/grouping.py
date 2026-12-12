@@ -14,7 +14,7 @@ def _hd(a: int, b: int) -> int:
 
 
 @lru_cache(maxsize=None)
-def image_sharpness(path: str) -> float:
+def image_sharpness(path: str, size: int | None = None, mtime: float | None = None) -> float:
     """Return bounded Laplacian-variance sharpness, or 0 when it cannot be read."""
     try:
         with Image.open(path) as im:
@@ -83,7 +83,7 @@ def _info(row) -> dict:
         "mtime": row[2],
         "width": row[3],
         "height": row[4],
-        "sharpness": image_sharpness(row[0]),
+        "sharpness": image_sharpness(row[0], row[1], row[2]),
     }
 
 

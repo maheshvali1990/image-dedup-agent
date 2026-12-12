@@ -96,7 +96,7 @@ def scan(root: str, db_path: str, recursive: bool = True) -> dict:
                 stats["errors"] += 1
             continue
         stats["new_or_changed"] += 1
-        sha = ph = dh = err = None
+        sha = ph = err = None
         w = h = None
         try:
             sha = _sha256(p)
@@ -104,13 +104,12 @@ def scan(root: str, db_path: str, recursive: bool = True) -> dict:
                 im = ImageOps.exif_transpose(im)
                 w, h = im.size
                 ph = str(imagehash.phash(im))
-                dh = str(imagehash.dhash(im))
         except Exception as e:  # noqa: BLE001
             err = f"{type(e).__name__}: {e}"
             stats["errors"] += 1
         con.execute(
             "REPLACE INTO images VALUES (?,?,?,?,?,?,?,?,?)",
-            (p, st.st_size, st.st_mtime, sha, ph, dh, w, h, err),
+            (p, st.st_size, st.st_mtime, sha, ph, None, w, h, err),
         )
         pending += 1
         if pending >= 200:

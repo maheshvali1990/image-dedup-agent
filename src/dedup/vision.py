@@ -8,6 +8,8 @@ import sqlite3
 
 from PIL import Image, ImageOps
 
+from .grouping import image_sharpness
+
 DEFAULT_MODEL = "gemini-2.5-flash"
 
 
@@ -102,7 +104,14 @@ def verified_groups(results: list[dict], con: sqlite3.Connection, start_index: i
                 "SELECT path,size,mtime,width,height FROM images WHERE path=?", (r[key],)
             ).fetchone()
             if row:
-                files.append({"path": row[0], "size": row[1], "mtime": row[2], "width": row[3], "height": row[4]})
+                files.append({
+                    "path": row[0],
+                    "size": row[1],
+                    "mtime": row[2],
+                    "width": row[3],
+                    "height": row[4],
+                    "sharpness": image_sharpness(row[0], row[1], row[2]),
+                })
         if len(files) == 2:
             n += 1
             groups.append({"id": f"L{n}", "kind": "llm", "distance": r["distance"], "files": files})
