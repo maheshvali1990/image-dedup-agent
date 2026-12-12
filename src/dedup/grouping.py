@@ -2,12 +2,43 @@
 from __future__ import annotations
 
 import sqlite3
+from functools import lru_cache
+
+from PIL import Image, ImageFilter, ImageOps
 
 from .scanner import in_scope
 
 
 def _hd(a: int, b: int) -> int:
     return (a ^ b).bit_count()
+
+
+@lru_cache(maxsize=None)
+def image_sharpness(path: str) -> float:
+    """Return bounded Laplacian-variance sharpness, or 0 when it cannot be read."""
+    try:
+        with Image.open(path) as im:
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((512, 512))
+            gray = im.convert("L")
+            edges = gray.filter(
+                ImageFilter.Kernel(
+                    (3, 3),
+                    (-1, -1, -1, -1, 8, -1, -1, -1, -1),
+                    1,
+                    0,
+                )
+            )
+            histogram = edges.histogram()
+            count = sum(histogram)
+            mean = sum(value * frequency for value, frequency in enumerate(histogram)) / count
+            variance = sum(
+                (value - mean) ** 2 * frequency
+                for value, frequency in enumerate(histogram)
+            ) / count
+            return float(variance)
+    except Exception:
+        return 0.0
 
 
 class BKTree:
@@ -46,15 +77,42 @@ class BKTree:
 
 
 def _info(row) -> dict:
-    return {"path": row[0], "size": row[1], "mtime": row[2], "width": row[3], "height": row[4]}
+    return {
+        "path": row[0],
+        "size": row[1],
+        "mtime": row[2],
+        "width": row[3],
+        "height": row[4],
+        "sharpness": image_sharpness(row[0]),
+    }
 
 
 def choose_keeper(group: dict) -> dict:
-    """Highest pixels > largest size > oldest mtime > shortest path."""
+    """Highest pixels > highest sharpness > largest size > oldest mtime > shortest path."""
     return min(
         group["files"],
-        key=lambda f: (-(f["width"] or 0) * (f["height"] or 0), -(f["size"] or 0), f["mtime"] or 0, len(f["path"]), f["path"]),
+        key=lambda f: (
+            -(f["width"] or 0) * (f["height"] or 0),
+            -(f["sharpness"] if f.get("sharpness") is not None else 0),
+            -(f["size"] or 0),
+            f["mtime"] or 0,
+            len(f["path"]),
+            f["path"],
+        ),
     )
+
+
+def tied_keepers(group: dict) -> list[dict]:
+    """Return candidates tied at the highest resolution and sharpness."""
+    if not group.get("files"):
+        return []
+    resolution = max((f["width"] or 0) * (f["height"] or 0) for f in group["files"])
+    candidates = [
+        f for f in group["files"]
+        if (f["width"] or 0) * (f["height"] or 0) == resolution
+    ]
+    sharpness = max(f.get("sharpness") or 0 for f in candidates)
+    return [f for f in candidates if (f.get("sharpness") or 0) == sharpness]
 
 
 def exact_groups(con: sqlite3.Connection, scope: str | None = None, recursive: bool = True) -> list[dict]:

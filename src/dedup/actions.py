@@ -8,14 +8,24 @@ import shutil
 from .grouping import choose_keeper
 
 
-def write_report(groups: list[dict], out_csv: str, base: str | None = None) -> int:
+def write_report(
+    groups: list[dict],
+    out_csv: str,
+    base: str | None = None,
+    keeper_overrides: dict[str, str] | None = None,
+) -> int:
     rows = 0
     os.makedirs(os.path.dirname(os.path.abspath(out_csv)), exist_ok=True)
     with open(out_csv, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["folder", "group_id", "kind", "keep", "duplicate", "distance"])
         for g in groups:
-            keep = choose_keeper(g)
+            group_id = g.get("gid", g["id"])
+            keep_path = (keeper_overrides or {}).get(group_id)
+            keep = next(
+                (file for file in g["files"] if file["path"] == keep_path),
+                choose_keeper(g),
+            )
             unit = g.get("root", base or "")
             folder = os.path.relpath(unit, base) if base and unit else unit
             for file in g["files"]:
@@ -35,12 +45,22 @@ def _unique(dest_dir: str, name: str) -> str:
     return cand
 
 
-def move_duplicates(groups: list[dict], root: str, dry_run: bool = True) -> list[tuple[str, str]]:
+def move_duplicates(
+    groups: list[dict],
+    root: str,
+    dry_run: bool = True,
+    keeper_overrides: dict[str, str] | None = None,
+) -> list[tuple[str, str]]:
     """Move non-keepers into <group root>/_duplicates/<group_id>/. Returns (src, dst) plan."""
     plan: list[tuple[str, str]] = []
     moved: set[str] = set()
     for g in groups:
-        keep = choose_keeper(g)
+        group_id = g.get("gid", g["id"])
+        keep_path = (keeper_overrides or {}).get(group_id)
+        keep = next(
+            (file for file in g["files"] if file["path"] == keep_path),
+            choose_keeper(g),
+        )
         dest_dir = os.path.join(g.get("root", root), "_duplicates", g["id"])
         for file in g["files"]:
             src = file["path"]

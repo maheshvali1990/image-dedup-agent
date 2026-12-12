@@ -84,3 +84,20 @@ def test_verify_without_key_does_not_fail(tmp_path, monkeypatch):
     parent = tmp_path / "parent"
     build_parent(parent)
     assert cli.main(["run", str(parent), "--verify", "--no-move"]) == 0
+
+
+def test_interactive_tie_selection_returns_exact_keeper(monkeypatch):
+    group = {
+        "id": "N1",
+        "gid": "1:N1",
+        "files": [
+            {"path": "a.png", "size": 100, "mtime": 1, "width": 300, "height": 200, "sharpness": 50},
+            {"path": "b.png", "size": 200, "mtime": 2, "width": 300, "height": 200, "sharpness": 50},
+        ],
+    }
+    answers = iter(["invalid", "2"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+
+    overrides = cli._select_tied_keepers([group])
+
+    assert overrides == {"1:N1": "b.png"}

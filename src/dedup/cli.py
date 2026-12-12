@@ -6,7 +6,7 @@ import os
 import sys
 
 from . import actions, core, scanner
-from .grouping import choose_keeper
+from .grouping import tied_keepers
 from .vision import NoApiKeyError
 
 
@@ -30,6 +30,30 @@ def _is_interactive() -> bool:
         return sys.stdin is not None and sys.stdin.isatty()
     except Exception:  # noqa: BLE001
         return False
+
+
+def _select_tied_keepers(groups: list[dict]) -> dict[str, str] | None:
+    overrides: dict[str, str] = {}
+    for group in groups:
+        tied = tied_keepers(group)
+        if len(tied) < 2:
+            continue
+        group_id = group.get("gid", group["id"])
+        print(f"\nResolution and sharpness tie for duplicate group {group_id}:")
+        for index, file in enumerate(tied, 1):
+            print(f"  {index}. {file['path']}")
+        while True:
+            try:
+                answer = input("Choose keeper by number: ").strip()
+            except EOFError:
+                return None
+            if answer.isdigit():
+                choice = int(answer)
+                if 1 <= choice <= len(tied):
+                    overrides[group_id] = tied[choice - 1]["path"]
+                    break
+            print("Invalid choice. Enter a number from the list.")
+    return overrides
 
 
 def run_cmd(a, move: bool, ask: bool, apply: bool) -> int:
@@ -67,7 +91,28 @@ def run_cmd(a, move: bool, ask: bool, apply: bool) -> int:
         if not apply:
             print("Nothing moved (dry run). Re-run with --yes to apply.")
             return 0
-    actions.move_duplicates(groups, root, dry_run=False)
+    keeper_overrides: dict[str, str] = {}
+    if ask and apply and _is_interactive():
+        selected = _select_tied_keepers(groups)
+        if selected is None:
+            print("Nothing moved (keeper selection cancelled).")
+            return 0
+        keeper_overrides = selected
+        if keeper_overrides:
+            n = actions.write_report(groups, report, base=root, keeper_overrides=keeper_overrides)
+            print(f"Report: {os.path.abspath(report)} ({n} rows)")
+            plan = actions.move_duplicates(
+                groups,
+                root,
+                dry_run=True,
+                keeper_overrides=keeper_overrides,
+            )
+    actions.move_duplicates(
+        groups,
+        root,
+        dry_run=False,
+        keeper_overrides=keeper_overrides,
+    )
     print(f"Moved {len(plan)} file(s) into _duplicates folders. Nothing was deleted.")
     return 0
 

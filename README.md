@@ -41,7 +41,7 @@ Shortcuts: `find` = `run --no-move`; `move` = dry-run list (`--apply` to do it);
 
 - Images only go to the LLM when ambiguous, as ≤256px JPEG thumbnails, 4 pairs per request, JSON-only replies, verdicts cached.
 - Agent tools return counts and the top 5 groups, never full file lists.
-- "Which copy to keep" is a deterministic rule (highest resolution, then largest file, then oldest, then shortest path).
+- "Which copy to keep" is a deterministic rule (highest resolution, then sharpness, then largest file, then oldest, then shortest path). If resolution and sharpness remain tied, interactive move confirmation asks you to choose the keeper. Report-only and non-interactive runs use the deterministic fallback.
 
 ## Setup
 

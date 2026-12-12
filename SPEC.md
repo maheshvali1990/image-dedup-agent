@@ -165,5 +165,5 @@ Use synthetic images for resolution and sharpness tests. Do not rely on external
 
 ## Open Questions
 
-1. Should `--yes` bypass interactive tie prompts, or should unresolved ties still prompt before applying moves? The spec proposes that interactive tie prompts occur in any move mode while `--yes` is for bulk-confirming the move after a keeper is selected.
-2. How should tie prompts behave in the agent chat mode? The spec assumes the same interactive, one-keeper-per-tied-group behavior unless the agent tool has an explicit keeper-selection API.
+1. `--yes` bypasses interactive tie prompts and uses the deterministic fallback, while interactive `run` confirmation prompts for unresolved ties immediately before applying moves.
+2. Agent chat mode uses deterministic keeper selection and does not add interactive tie prompts.
